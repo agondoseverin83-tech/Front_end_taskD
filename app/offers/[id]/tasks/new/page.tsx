@@ -1,65 +1,49 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { Check, PlusCircle, UploadCloud, X } from 'lucide-react';
-import { PublicNavbar } from '@/components/PublicNavbar';
+import { useEffect, useState } from 'react';
+import { useParams, useRouter } from 'next/navigation';
+import { Check, UploadCloud } from 'lucide-react';
+import { AppNavbar } from '@/components/AppNavbar';
 import { Footer } from '@/components/Footer';
 import { SuccessModal } from '@/components/SuccessModal';
+import { listSkills, type Skill } from '@/lib/tasks';
+import { createTask, LEVEL_OPTIONS, type RequiredLevel } from '@/lib/offers';
 
-const AVAILABLE_SKILLS = [
-  'Web Design',
-  'Java',
-  'Marketing',
-  'DevOps',
-  'Arduino',
-  'IA',
-  'Developpement mobile',
-];
+type Step = 1 | 2 | 3 | 4;
+
+const tomorrow = () => {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  return d.toISOString().slice(0, 10);
+};
 
 export default function TaskWizardPage() {
   const router = useRouter();
-  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const params = useParams();
+  const offerId = String(params.id ?? params.offerId ?? '');
 
-  // Step 1
-  const [taskName, setTaskName] = useState('Conception de site web');
-  const [taskDesc, setTaskDesc] = useState(
-    'Intégration des pages principales, optimisation de l’expérience utilisateur et mise en place des composants responsives.'
-  );
-  const [deadline, setDeadline] = useState('15 Janvier 2023');
-
-  // Step 2
-  const [filesList, setFilesList] = useState([
-    { id: 'f-1', name: 'Container de conenu.jpg', size: '30 mo', thumb: '/images/att-1.jpg' },
-    { id: 'f-2', name: 'Container de conenu.jpg', size: '30 mo', thumb: '/images/att-2.jpg' },
-    { id: 'f-3', name: 'Container de conenu.jpg', size: '30 mo', thumb: '/images/att-3.jpg' },
-  ]);
-
-  // Step 3
-  const [selectedSkills, setSelectedSkills] = useState<string[]>(['Web Design', 'UX/UI Design']);
-  const [level, setLevel] = useState('Expert');
-  const [budgetMin, setBudgetMin] = useState('30000');
-  const [budgetMax, setBudgetMax] = useState('60000');
-
-  // Step 4 : Quiz builder
-  const [questions, setQuestions] = useState([
-    {
-      id: 'q1',
-      text: '',
-      options: [
-        { id: 'o1', text: 'Reponse 1', correct: false },
-        { id: 'o2', text: 'Reponse 2', correct: true },
-        { id: 'o3', text: 'Reponse 3', correct: false },
-        { id: 'o4', text: 'Reponse 4', correct: true },
-      ],
-    },
-    { id: 'q2', text: '', options: [{ id: 'o21', text: 'Reponse 1', correct: true }] },
-    { id: 'q3', text: '', options: [{ id: 'o31', text: 'Reponse 1', correct: true }] },
-  ]);
-  const [activeQIndex, setActiveQIndex] = useState(0);
+  const [step, setStep] = useState<Step>(1);
+  const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
 
-  const stepTitles: Record<1 | 2 | 3 | 4, string> = {
+  // Étape 1
+  const [taskName, setTaskName] = useState('');
+  const [taskDesc, setTaskDesc] = useState('');
+  const [deadline, setDeadline] = useState('');
+
+  // Étape 3
+  const [skills, setSkills] = useState<Skill[]>([]);
+  const [selectedSkillIds, setSelectedSkillIds] = useState<string[]>([]);
+  const [level, setLevel] = useState<RequiredLevel>('intermediate');
+  const [budgetMin, setBudgetMin] = useState('');
+  const [budgetMax, setBudgetMax] = useState('');
+
+  useEffect(() => {
+    listSkills().then(setSkills).catch(() => setError('Impossible de charger les compétences.'));
+  }, []);
+
+  const stepTitles: Record<Step, string> = {
     1: 'Déchargez vous de vos tâches et confier les à des collaborateurs',
     2: 'Faites parvenir des pièces jointes nécessaires à votre collaborateur',
     3: 'Trouvez le bon collaborateur qu’il vous faut !',
@@ -73,19 +57,100 @@ export default function TaskWizardPage() {
     { num: 4, label: 'Tests' },
   ];
 
-  const toggleSkill = (skill: string) => {
-    if (selectedSkills.includes(skill)) {
-      setSelectedSkills(selectedSkills.filter((s) => s !== skill));
-    } else {
-      setSelectedSkills([...selectedSkills, skill]);
-    }
+  const toggleSkill = (id: string) => {
+    setSelectedSkillIds((prev) => (prev.includes(id) ? prev.filter((s) => s !== id) : [...prev, id]));
   };
 
-  const currentQuestion = questions[activeQIndex] ?? questions[0];
+  const skillLabel = (id: string) => skills.find((s) => s.id === id)?.name ?? id;
+
+  // Retourne un message d'erreur, ou '' si l'étape est valide
+  function validateStep(s: Step): string {
+    if (s === 1) {
+      const name = taskName.trim();
+      const desc = taskDesc.trim();
+      if (name.length < 5 || name.length > 120) return 'Le nom de la tâche doit contenir entre 5 et 120 caractères.';
+      if (desc.length < 30 || desc.length > 5000) return 'La description doit contenir entre 30 et 5 000 caractères.';
+      if (!deadline) return 'Choisissez une deadline.';
+      if (deadline < tomorrow()) return 'La deadline doit être au plus tôt demain.';
+    }
+    if (s === 3) {
+      if (selectedSkillIds.length < 1 || selectedSkillIds.length > 8) return 'Choisissez entre 1 et 8 compétences.';
+      const min = Number(budgetMin);
+      const max = Number(budgetMax);
+      if (!Number.isInteger(min) || !Number.isInteger(max) || min < 1 || max < 1) {
+        return 'Les budgets doivent être des nombres entiers supérieurs à 0.';
+      }
+      if (min >= max) return 'Le budget minimum doit être inférieur au budget maximum.';
+    }
+    return '';
+  }
+
+  function goNext(from: Step, to: Step) {
+    const message = validateStep(from);
+    if (message) {
+      setError(message);
+      return;
+    }
+    setError('');
+    setStep(to);
+  }
+
+  function goTo(to: Step) {
+    setError('');
+    setStep(to);
+  }
+
+  async function handleFinish() {
+    for (const s of [1, 3] as Step[]) {
+      const message = validateStep(s);
+      if (message) {
+        setStep(s);
+        setError(message);
+        return;
+      }
+    }
+    setError('');
+    setSubmitting(true);
+    try {
+      await createTask(offerId, {
+        name: taskName.trim(),
+        description: taskDesc.trim(),
+        deadline,
+        minBudget: Number(budgetMin),
+        maxBudget: Number(budgetMax),
+        requiredLevel: level,
+        skillIds: selectedSkillIds,
+        publish: true,
+      });
+      setShowSuccessModal(true);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function resetForm() {
+    setTaskName('');
+    setTaskDesc('');
+    setDeadline('');
+    setSelectedSkillIds([]);
+    setLevel('intermediate');
+    setBudgetMin('');
+    setBudgetMax('');
+    setError('');
+    setStep(1);
+  }
+
+  const errorBlock = error && (
+    <p role="alert" className="text-xs text-rose-600">
+      {error}
+    </p>
+  );
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC]">
-      <PublicNavbar />
+      <AppNavbar mode="delegator" />
 
       <main className="flex-1 max-w-5xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-12">
         <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 max-w-lg leading-snug">
@@ -101,7 +166,7 @@ export default function TaskWizardPage() {
               <button
                 key={s.num}
                 type="button"
-                onClick={() => setStep(s.num as 1 | 2 | 3 | 4)}
+                onClick={() => goTo(s.num as Step)}
                 className={`inline-flex items-center gap-2 text-xs font-bold pb-2 -mb-3.5 border-b-2 transition-colors cursor-pointer ${
                   done || current
                     ? 'text-emerald-600 border-emerald-500'
@@ -125,7 +190,7 @@ export default function TaskWizardPage() {
           })}
         </div>
 
-        {/* ÉTAPE 1 : TÂCHES (l.jpeg) */}
+        {/* ÉTAPE 1 : TÂCHES */}
         {step === 1 && (
           <div className="bg-white rounded-2xl shadow-xs border border-slate-100 p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
             <div className="rounded-xl overflow-hidden bg-[#0091EA]">
@@ -145,6 +210,7 @@ export default function TaskWizardPage() {
                   type="text"
                   value={taskName}
                   onChange={(e) => setTaskName(e.target.value)}
+                  placeholder="Ex : Maquette des écrans"
                   className="w-full px-4 py-3 rounded-lg border border-[#0091EA] text-sm"
                 />
               </div>
@@ -157,25 +223,28 @@ export default function TaskWizardPage() {
                   rows={5}
                   value={taskDesc}
                   onChange={(e) => setTaskDesc(e.target.value)}
+                  placeholder="Décrivez le travail attendu (30 caractères minimum)"
                   className="w-full px-4 py-3 rounded-lg border border-slate-200 text-xs text-slate-600 leading-relaxed"
                 />
+                <p className="mt-1 text-[11px] text-slate-400 text-right">{taskDesc.trim().length} / 5000</p>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-800 mb-2">
-                  Deadline
-                </label>
+                <label className="block text-xs font-bold text-slate-800 mb-2">Deadline</label>
                 <input
-                  type="text"
+                  type="date"
+                  min={tomorrow()}
                   value={deadline}
                   onChange={(e) => setDeadline(e.target.value)}
                   className="w-full px-4 py-3 rounded-lg border border-slate-200 text-sm"
                 />
               </div>
 
+              {errorBlock}
+
               <button
                 type="button"
-                onClick={() => setStep(2)}
+                onClick={() => goNext(1, 2)}
                 className="w-full py-3 rounded-lg bg-[#0091EA] hover:bg-[#0077C2] text-white text-sm font-semibold transition-colors cursor-pointer"
               >
                 Suivant
@@ -184,89 +253,38 @@ export default function TaskWizardPage() {
           </div>
         )}
 
-        {/* ÉTAPE 2 : PIÈCES JOINTES (k.jpeg) */}
+        {/* ÉTAPE 2 : PIÈCES JOINTES (pas encore branchée) */}
         {step === 2 && (
-          <div className="bg-white rounded-2xl shadow-xs border border-slate-100 p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-2 gap-8">
-            <div className="border-2 border-dashed border-slate-200 rounded-xl p-8 flex flex-col items-center justify-center text-center min-h-[340px]">
-              <UploadCloud className="w-10 h-10 text-[#0091EA] mb-3" />
-              <p className="text-base font-extrabold text-slate-900">
-                Glisser déposer les images et/ou documents
+          <div className="bg-white rounded-2xl shadow-xs border border-slate-100 p-6 sm:p-8 space-y-8">
+            <div className="border-2 border-dashed border-slate-200 rounded-xl p-8 flex flex-col items-center justify-center text-center min-h-[260px]">
+              <UploadCloud className="w-10 h-10 text-slate-300 mb-3" />
+              <p className="text-base font-extrabold text-slate-900">Pièces jointes</p>
+              <p className="text-xs text-slate-500 mt-2 max-w-sm">
+                L&apos;envoi de fichiers (jpg, png, pdf, docx, ppt) sera disponible dans une prochaine version.
+                Vous pouvez passer à l&apos;étape suivante.
               </p>
-              <p className="text-xs text-slate-500 mt-1">
-                format: jpg, png, pdf, docx, ppt
-              </p>
-              <span className="text-xs font-semibold text-slate-400 my-4">OU</span>
-              <button
-                type="button"
-                onClick={() =>
-                  setFilesList([
-                    ...filesList,
-                    {
-                      id: `f-${Date.now()}`,
-                      name: 'Specification_technique.pdf',
-                      size: '14 mo',
-                      thumb: '/images/att-1.jpg',
-                    },
-                  ])
-                }
-                className="px-8 py-3 rounded-lg bg-[#0091EA] hover:bg-[#0077C2] text-white text-xs font-semibold cursor-pointer"
-              >
-                Ajouter un fichier
-              </button>
             </div>
 
-            <div className="flex flex-col justify-between">
-              <div className="space-y-3">
-                {filesList.map((file) => (
-                  <div
-                    key={file.id}
-                    className="p-3 rounded-xl border border-slate-100 bg-slate-50/70 flex items-center gap-3 relative"
-                  >
-                    <img
-                      src={file.thumb}
-                      alt={file.name}
-                      className="w-14 h-14 rounded-lg object-cover bg-slate-200 shrink-0"
-                    />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-xs font-bold text-slate-900 truncate">{file.name}</p>
-                      <p className="text-[11px] text-slate-400">{file.size}</p>
-                      <div className="w-full h-1.5 bg-slate-200 rounded-full mt-2 overflow-hidden">
-                        <div className="h-full bg-[#0091EA] w-4/5 rounded-full" />
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setFilesList(filesList.filter((f) => f.id !== file.id))}
-                      aria-label="Supprimer le fichier"
-                      className="text-rose-500 hover:bg-rose-50 p-1 rounded-full cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-
-              <div className="mt-8 grid grid-cols-2 gap-4">
-                <button
-                  type="button"
-                  onClick={() => setStep(1)}
-                  className="py-3 rounded-lg border border-[#0091EA]/60 text-[#0091EA] text-sm font-semibold hover:bg-[#E6F4FD] cursor-pointer"
-                >
-                  Précédent
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setStep(3)}
-                  className="py-3 rounded-lg bg-[#0091EA] hover:bg-[#0077C2] text-white text-sm font-semibold cursor-pointer"
-                >
-                  Suivant
-                </button>
-              </div>
+            <div className="grid grid-cols-2 gap-4 max-w-md ml-auto">
+              <button
+                type="button"
+                onClick={() => goTo(1)}
+                className="py-3 rounded-lg border border-[#0091EA]/60 text-[#0091EA] text-sm font-semibold hover:bg-[#E6F4FD] cursor-pointer"
+              >
+                Précédent
+              </button>
+              <button
+                type="button"
+                onClick={() => goTo(3)}
+                className="py-3 rounded-lg bg-[#0091EA] hover:bg-[#0077C2] text-white text-sm font-semibold cursor-pointer"
+              >
+                Suivant
+              </button>
             </div>
           </div>
         )}
 
-        {/* ÉTAPE 3 : COMPÉTENCES & BUDGET (j.jpeg) */}
+        {/* ÉTAPE 3 : COMPÉTENCES & BUDGET */}
         {step === 3 && (
           <div className="bg-white rounded-2xl shadow-xs border border-slate-100 p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
             <div className="rounded-xl overflow-hidden bg-[#0091EA]">
@@ -283,15 +301,16 @@ export default function TaskWizardPage() {
                   Compétences recherchées
                 </label>
                 <div className="p-2.5 rounded-lg border border-[#0091EA] flex flex-wrap gap-2 min-h-[44px]">
-                  {selectedSkills.map((sk) => (
+                  {selectedSkillIds.map((id) => (
                     <span
-                      key={sk}
+                      key={id}
                       className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100 text-xs font-medium text-slate-700"
                     >
-                      {sk}
+                      {skillLabel(id)}
                       <button
                         type="button"
-                        onClick={() => toggleSkill(sk)}
+                        onClick={() => toggleSkill(id)}
+                        aria-label={`Retirer ${skillLabel(id)}`}
                         className="text-slate-400 hover:text-slate-700 cursor-pointer"
                       >
                         ×
@@ -301,18 +320,18 @@ export default function TaskWizardPage() {
                 </div>
 
                 <div className="mt-3 flex flex-wrap gap-2">
-                  {AVAILABLE_SKILLS.map((sk) => (
+                  {skills.map((sk) => (
                     <button
-                      key={sk}
+                      key={sk.id}
                       type="button"
-                      onClick={() => toggleSkill(sk)}
+                      onClick={() => toggleSkill(sk.id)}
                       className={`px-3 py-1 rounded-full text-[11px] font-medium transition-colors cursor-pointer ${
-                        selectedSkills.includes(sk)
+                        selectedSkillIds.includes(sk.id)
                           ? 'bg-[#E6F4FD] text-[#0091EA]'
                           : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                       }`}
                     >
-                      {sk}
+                      {sk.name}
                     </button>
                   ))}
                 </div>
@@ -322,57 +341,65 @@ export default function TaskWizardPage() {
                 <label className="block text-xs font-bold text-slate-800 mb-2">Niveau</label>
                 <select
                   value={level}
-                  onChange={(e) => setLevel(e.target.value)}
+                  onChange={(e) => setLevel(e.target.value as RequiredLevel)}
                   className="w-full px-4 py-3 rounded-lg border border-slate-200 text-sm bg-white"
                 >
-                  <option>Débutant</option>
-                  <option>Intermédiaire</option>
-                  <option>Expert</option>
+                  {LEVEL_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
                 </select>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-800 mb-2">
-                  Budjet alloué
-                </label>
+                <label className="block text-xs font-bold text-slate-800 mb-2">Budjet alloué</label>
                 <div className="flex items-center gap-2">
-                  <span className="px-3.5 py-3 rounded-lg bg-[#334155] text-white text-xs font-bold">
-                    XOF
-                  </span>
+                  <span className="px-3.5 py-3 rounded-lg bg-[#334155] text-white text-xs font-bold">XOF</span>
                   <input
                     type="number"
+                    min={1}
+                    step={1}
                     value={budgetMin}
                     onChange={(e) => setBudgetMin(e.target.value)}
+                    placeholder="Minimum"
                     className="w-full px-3 py-2.5 rounded-lg border border-slate-200 text-sm"
                   />
                   <span className="text-xs text-slate-500">à</span>
                   <input
                     type="number"
+                    min={1}
+                    step={1}
                     value={budgetMax}
                     onChange={(e) => setBudgetMax(e.target.value)}
+                    placeholder="Maximum"
                     className="w-full px-3 py-2.5 rounded-lg border border-slate-200 text-sm"
                   />
                 </div>
               </div>
 
-              <div className="flex items-center justify-between text-xs pt-1">
-                <span className="text-slate-500">Plage du budget</span>
-                <span className="font-extrabold text-slate-900">
-                  XOF {budgetMin || 15000} - {budgetMax || 25000}
-                </span>
-              </div>
+              {budgetMin && budgetMax && (
+                <div className="flex items-center justify-between text-xs pt-1">
+                  <span className="text-slate-500">Plage du budget</span>
+                  <span className="font-extrabold text-slate-900">
+                    XOF {Number(budgetMin).toLocaleString('fr-FR')} - {Number(budgetMax).toLocaleString('fr-FR')}
+                  </span>
+                </div>
+              )}
+
+              {errorBlock}
 
               <div className="grid grid-cols-2 gap-4 pt-2">
                 <button
                   type="button"
-                  onClick={() => setStep(2)}
+                  onClick={() => goTo(2)}
                   className="py-3 rounded-lg border border-[#0091EA]/60 text-[#0091EA] text-sm font-semibold hover:bg-[#E6F4FD] cursor-pointer"
                 >
                   Précédent
                 </button>
                 <button
                   type="button"
-                  onClick={() => setStep(4)}
+                  onClick={() => goNext(3, 4)}
                   className="py-3 rounded-lg bg-[#0091EA] hover:bg-[#0077C2] text-white text-sm font-semibold cursor-pointer"
                 >
                   Suivant
@@ -382,141 +409,35 @@ export default function TaskWizardPage() {
           </div>
         )}
 
-        {/* ÉTAPE 4 : CONSTRUCTEUR DE QUIZ (i.jpeg) */}
+        {/* ÉTAPE 4 : TESTS (quiz pas encore disponible) */}
         {step === 4 && (
-          <div className="bg-white rounded-2xl shadow-xs border border-slate-100 p-6 sm:p-8">
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
-              {/* Liste latérale des questions */}
-              <div className="border-r border-slate-100 pr-4 space-y-2">
-                {questions.map((q, idx) => (
-                  <button
-                    key={q.id}
-                    type="button"
-                    onClick={() => setActiveQIndex(idx)}
-                    className={`w-full flex items-center justify-between px-3 py-2.5 text-xs font-bold border-l-2 transition-colors cursor-pointer ${
-                      activeQIndex === idx
-                        ? 'border-[#0091EA] text-[#0091EA] bg-[#E6F4FD]/40'
-                        : 'border-transparent text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    <span>Question {idx + 1}</span>
-                    {activeQIndex === idx && <X className="w-3.5 h-3.5 text-slate-400" />}
-                  </button>
-                ))}
-              </div>
+          <div className="bg-white rounded-2xl shadow-xs border border-slate-100 p-6 sm:p-8 space-y-6">
+            <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-6 text-center">
+              <p className="text-base font-extrabold text-slate-900">Quiz de compétences</p>
+              <p className="text-xs text-slate-500 mt-2 max-w-md mx-auto">
+                Le quiz est facultatif et sera disponible dans une prochaine version. Vous pouvez publier votre
+                tâche dès maintenant.
+              </p>
+            </div>
 
-              {/* Éditeur de la question active */}
-              <div className="md:col-span-3 space-y-5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const nextNum = questions.length + 1;
-                    setQuestions([
-                      ...questions,
-                      {
-                        id: `q-${Date.now()}`,
-                        text: '',
-                        options: [
-                          { id: `o-${Date.now()}-1`, text: 'Reponse 1', correct: true },
-                          { id: `o-${Date.now()}-2`, text: 'Reponse 2', correct: false },
-                        ],
-                      },
-                    ]);
-                    setActiveQIndex(nextNum - 1);
-                  }}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-[#0091EA]/60 text-[#0091EA] text-xs font-semibold hover:bg-[#E6F4FD] cursor-pointer"
-                >
-                  <PlusCircle className="w-4 h-4" />
-                  <span>Ajouter une Question</span>
-                </button>
+            {errorBlock}
 
-                <div className="p-5 rounded-xl border border-slate-100 bg-slate-50/50 space-y-4">
-                  <div className="flex gap-3">
-                    <input
-                      type="text"
-                      value={currentQuestion.text}
-                      onChange={(e) => {
-                        const updated = [...questions];
-                        updated[activeQIndex].text = e.target.value;
-                        setQuestions(updated);
-                      }}
-                      placeholder="Mettez votre question"
-                      className="flex-1 px-4 py-2.5 rounded-lg bg-white border border-slate-200 text-xs"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const updated = [...questions];
-                        updated[activeQIndex].options.push({
-                          id: `opt-${Date.now()}`,
-                          text: `Reponse ${updated[activeQIndex].options.length + 1}`,
-                          correct: false,
-                        });
-                        setQuestions(updated);
-                      }}
-                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#1D547A] text-white text-xs font-semibold cursor-pointer"
-                    >
-                      <PlusCircle className="w-3.5 h-3.5" />
-                      <span>Option</span>
-                    </button>
-                  </div>
-
-                  <p className="text-[11px] font-bold text-slate-700">Correct</p>
-
-                  <div className="space-y-3">
-                    {currentQuestion.options.map((opt, optIdx) => (
-                      <div key={opt.id} className="flex items-center gap-3">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const updated = [...questions];
-                            updated[activeQIndex].options[optIdx].correct = !opt.correct;
-                            setQuestions(updated);
-                          }}
-                          className={`w-6 h-6 rounded-md flex items-center justify-center text-xs transition-colors cursor-pointer ${
-                            opt.correct
-                              ? 'bg-[#0091EA] text-white'
-                              : 'bg-slate-200 text-transparent'
-                          }`}
-                        >
-                          ✓
-                        </button>
-                        <input
-                          type="text"
-                          value={opt.text}
-                          onChange={(e) => {
-                            const updated = [...questions];
-                            updated[activeQIndex].options[optIdx].text = e.target.value;
-                            setQuestions(updated);
-                          }}
-                          className="flex-1 px-4 py-2.5 rounded-lg bg-white border border-slate-200 text-xs"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const updated = [...questions];
-                            updated[activeQIndex].options = updated[activeQIndex].options.filter(
-                              (_, i) => i !== optIdx
-                            );
-                            setQuestions(updated);
-                          }}
-                          className="w-6 h-6 rounded-full border border-rose-300 text-rose-500 flex items-center justify-center text-xs cursor-pointer"
-                        >
-                          ×
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setShowSuccessModal(true)}
-                  className="px-14 py-3 rounded-lg bg-[#0091EA] hover:bg-[#0077C2] text-white text-sm font-semibold cursor-pointer"
-                >
-                  Terminer
-                </button>
-              </div>
+            <div className="flex flex-wrap gap-4">
+              <button
+                type="button"
+                onClick={() => goTo(3)}
+                className="px-10 py-3 rounded-lg border border-[#0091EA]/60 text-[#0091EA] text-sm font-semibold hover:bg-[#E6F4FD] cursor-pointer"
+              >
+                Précédent
+              </button>
+              <button
+                type="button"
+                onClick={handleFinish}
+                disabled={submitting}
+                className="px-14 py-3 rounded-lg bg-[#0091EA] hover:bg-[#0077C2] disabled:opacity-60 text-white text-sm font-semibold cursor-pointer"
+              >
+                {submitting ? 'Publication…' : 'Terminer'}
+              </button>
             </div>
           </div>
         )}
@@ -524,7 +445,6 @@ export default function TaskWizardPage() {
 
       <Footer />
 
-      {/* Modale Félicitation (h.jpeg) */}
       <SuccessModal
         open={showSuccessModal}
         icon="medal"
@@ -536,7 +456,7 @@ export default function TaskWizardPage() {
             variant: 'primary',
             onClick: () => {
               setShowSuccessModal(false);
-              setStep(1);
+              resetForm();
             },
           },
           {
