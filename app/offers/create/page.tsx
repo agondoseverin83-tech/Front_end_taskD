@@ -4,17 +4,45 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { PublicNavbar } from '@/components/PublicNavbar';
 import { Footer } from '@/components/Footer';
+import { createOffer } from '@/lib/offers';
 
 export default function CreateOfferPage() {
   const router = useRouter();
-  const [title, setTitle] = useState('Conception de site Web');
-  const [currency, setCurrency] = useState<'XOF' | 'EUR'>('XOF');
-  const [budgetMin, setBudgetMin] = useState('30000');
-  const [budgetMax, setBudgetMax] = useState('60000');
+  const [title, setTitle] = useState('');
+  const [budgetMin, setBudgetMin] = useState('');
+  const [budgetMax, setBudgetMax] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const handleContinue = (e: React.FormEvent) => {
+  const handleContinue = async (e: React.FormEvent) => {
     e.preventDefault();
-    router.push('/offers/offer-1/tasks/new');
+    setError('');
+
+    const name = title.trim();
+    const minBudget = Number(budgetMin);
+    const maxBudget = Number(budgetMax);
+
+    if (name.length < 5 || name.length > 120) {
+      setError("Le nom de l'offre doit contenir entre 5 et 120 caractères.");
+      return;
+    }
+    if (!Number.isInteger(minBudget) || !Number.isInteger(maxBudget) || minBudget < 1 || maxBudget < 1) {
+      setError('Les budgets doivent être des nombres entiers supérieurs à 0.');
+      return;
+    }
+    if (minBudget >= maxBudget) {
+      setError('Le budget minimum doit être inférieur au budget maximum.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const offer = await createOffer({ name, minBudget, maxBudget });
+      router.push(`/offers/${offer.id}/tasks/new`);
+    } catch (err) {
+      setError((err as Error).message);
+      setLoading(false);
+    }
   };
 
   return (
@@ -42,6 +70,7 @@ export default function CreateOfferPage() {
                 required
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
+                placeholder="Ex : Refonte du site vitrine"
                 className="w-full px-4 py-3 rounded-lg bg-white border border-[#0091EA] text-sm text-slate-900 focus:outline-none"
               />
             </div>
@@ -52,16 +81,14 @@ export default function CreateOfferPage() {
               </label>
               <div className="space-y-3">
                 <div className="flex gap-2">
-                  <select
-                    value={currency}
-                    onChange={(e) => setCurrency(e.target.value as 'XOF' | 'EUR')}
-                    className="px-3.5 py-3 rounded-lg bg-[#334155] text-white text-xs font-bold"
-                  >
-                    <option value="XOF">XOF</option>
-                    <option value="EUR">EUR</option>
-                  </select>
+                  <span className="px-3.5 py-3 rounded-lg bg-[#334155] text-white text-xs font-bold">
+                    XOF
+                  </span>
                   <input
                     type="number"
+                    min={1}
+                    step={1}
+                    required
                     value={budgetMin}
                     onChange={(e) => setBudgetMin(e.target.value)}
                     placeholder="Budget minimum"
@@ -71,6 +98,9 @@ export default function CreateOfferPage() {
                 <div className="pl-20">
                   <input
                     type="number"
+                    min={1}
+                    step={1}
+                    required
                     value={budgetMax}
                     onChange={(e) => setBudgetMax(e.target.value)}
                     placeholder="Budget maximum"
@@ -80,12 +110,19 @@ export default function CreateOfferPage() {
               </div>
             </div>
 
+            {error && (
+              <p role="alert" className="text-xs text-rose-600">
+                {error}
+              </p>
+            )}
+
             <div className="pt-2 flex justify-end">
               <button
                 type="submit"
-                className="px-7 py-3 rounded-lg bg-[#0091EA] hover:bg-[#0077C2] text-white text-sm font-semibold transition-colors cursor-pointer"
+                disabled={loading}
+                className="px-7 py-3 rounded-lg bg-[#0091EA] hover:bg-[#0077C2] disabled:opacity-60 text-white text-sm font-semibold transition-colors cursor-pointer"
               >
-                Ajouter une tâche
+                {loading ? 'Création…' : 'Ajouter une tâche'}
               </button>
             </div>
           </form>

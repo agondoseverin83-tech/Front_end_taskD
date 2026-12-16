@@ -1,5 +1,5 @@
 'use client';
-
+import { login, homePathFor } from '@/lib/auth';
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -10,16 +10,25 @@ export default function LoginPage() {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!identifier.trim() || !password.trim()) {
-      setError('Veuillez renseigner votre identifiant et votre mot de passe.');
-      return;
-    }
-    setError('');
-    router.push('/offers');
-  };
+ const handleSubmit = async (e: React.FormEvent) => {
+  e.preventDefault();
+  if (!identifier.trim() || !password.trim()) {
+    setError('Veuillez renseigner votre identifiant et votre mot de passe.');
+    return;
+  }
+  setError('');
+  setLoading(true);
+  try {
+    const user = await login(identifier, password);
+    router.push(homePathFor(user.roles));
+  } catch (err) {
+    setError((err as Error).message);
+  } finally {
+    setLoading(false);
+  }
+};
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center px-4 py-10">

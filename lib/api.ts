@@ -19,7 +19,11 @@ export async function api<T>(
 
   if (!res.ok) {
     const problem = await res.json().catch(() => null);
-    throw new ApiError(res.status, problem?.title ?? "Erreur inattendue");
+    const message =
+      problem?.title ??
+      (Array.isArray(problem?.message) ? problem.message.join(" · ") : problem?.message) ??
+      "Erreur inattendue";
+    throw new ApiError(res.status, message);
   }
   return res.json() as Promise<T>;
 }
