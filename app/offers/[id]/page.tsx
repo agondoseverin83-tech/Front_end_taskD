@@ -215,37 +215,47 @@ export default function OfferDetailDelegatorPage({
   const [includeRejected, setIncludeRejected] = useState(false);
   const [error, setError] = useState('');
   const [loadingCandidates, setLoadingCandidates] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+  useEffect(() => {
+    let active = true;
 
-  const loadOffer = useCallback(async () => {
-    try {
-      const data = await getMyOffer(id);
-      setOffer(data);
-      setActiveTaskId((current) => current || data.tasks[0]?.id || '');
-    } catch (e) {
-      setError((e as Error).message);
-    }
+    getMyOffer(id)
+      .then((data) => {
+        if (!active) return;
+        setOffer(data);
+        setActiveTaskId((current) => current || data.tasks[0]?.id || '');
+        setError('');
+      })
+      .catch((e) => {
+        if (active) setError((e as Error).message);
+      });
+
+    return () => {
+      active = false;
+    };
   }, [id]);
 
-  const loadCandidates = useCallback(async () => {
+  useEffect(() => {
     if (!activeTaskId) return;
-    setLoadingCandidates(true);
-    try {
-      setCandidates(await listCandidates(id, activeTaskId, includeRejected));
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setLoadingCandidates(false);
-    }
+    let active = true;
+
+    listCandidates(id, activeTaskId, includeRejected)
+      .then((data) => {
+        if (!active) return;
+        setCandidates(data);
+        setError('');
+      })
+      .catch((e) => {
+        if (active) setError((e as Error).message);
+      })
+      .finally(() => {
+        if (active) setLoadingCandidates(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, [id, activeTaskId, includeRejected]);
-
-  useEffect(() => {
-    loadOffer();
-  }, [loadOffer]);
-
-  useEffect(() => {
-    loadCandidates();
-  }, [loadCandidates]);
-
   const activeTask = offer?.tasks.find((t) => t.id === activeTaskId) ?? offer?.tasks[0];
 
   return (
@@ -417,8 +427,9 @@ export default function OfferDetailDelegatorPage({
                       task={activeTask}
                       candidate={cand}
                       onDecided={() => {
-                        loadOffer();
-                        loadCandidates();
+                        setLoadingCandidates(true);
+                        setError('');
+                        setRefreshKey((k) => k + 1);
                       }}
                     />
                   ))}

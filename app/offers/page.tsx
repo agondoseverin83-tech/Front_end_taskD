@@ -39,30 +39,32 @@ export default function MyOffersPage() {
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError('');
-    listMyOffers({
-      q: debouncedQuery,
-      status: status || undefined,
-      page,
-      pageSize: PAGE_SIZE,
-    })
-      .then((res) => {
+
+    const load = async () => {
+      try {
+        const res = await listMyOffers({
+          q: debouncedQuery,
+          status: status || undefined,
+          page,
+          pageSize: PAGE_SIZE,
+        });
         if (cancelled) return;
         setOffers((prev) => (page === 1 ? res.items : [...prev, ...res.items]));
         setTotal(res.total);
-      })
-      .catch((e) => {
+        setError('');
+      } catch (e) {
         if (!cancelled) setError((e as Error).message);
-      })
-      .finally(() => {
+      } finally {
         if (!cancelled) setLoading(false);
-      });
+      }
+    };
+
+    void load();
     return () => {
       cancelled = true;
     };
   }, [debouncedQuery, status, page]);
-
+  
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC]">
       <AppNavbar mode="delegator" />

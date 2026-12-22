@@ -42,25 +42,32 @@ export default function BrowseTasksPage() {
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError('');
-    listOpenTasks({ q: debouncedSearch, skillIds: selectedSkillIds, page, pageSize: PAGE_SIZE })
-      .then((res) => {
+
+    const load = async () => {
+      try {
+        const res = await listOpenTasks({
+          q: debouncedSearch,
+          skillIds: selectedSkillIds,
+          page,
+          pageSize: PAGE_SIZE,
+        });
         if (cancelled) return;
         setTasks((prev) => (page === 1 ? res.items : [...prev, ...res.items]));
         setTotal(res.total);
-      })
-      .catch((e) => {
+        setError('');
+      } catch (e) {
         if (!cancelled) setError((e as Error).message);
-      })
-      .finally(() => {
+      } finally {
         if (!cancelled) setLoading(false);
-      });
+      }
+    };
+
+    void load();
     return () => {
       cancelled = true;
     };
   }, [debouncedSearch, selectedSkillIds, page]);
-
+  
   const toggleSkill = (id: string) => {
     setSelectedSkillIds((prev) => (prev.includes(id) ? prev.filter((s) => s !== id) : [...prev, id]));
     setPage(1);
