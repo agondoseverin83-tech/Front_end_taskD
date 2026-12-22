@@ -10,7 +10,7 @@ import { SuccessModal } from '@/components/SuccessModal';
 export default function QuizResultPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const score = Number(searchParams.get('score') ?? 65);
+  const score = Number(searchParams?.get('score') ?? 65);
   const [selectionModalOpen, setSelectionModalOpen] = useState(false);
 
   return (

@@ -36,8 +36,8 @@ export function AppNavbar({ mode = 'delegator' }: AppNavbarProps) {
             {navItems.map((item) => {
               const isActive =
                 pathname === item.href ||
-                (item.href === '/offers' && pathname.startsWith('/offers')) ||
-                (item.href === '/tasks' && pathname.startsWith('/tasks'));
+                (item.href === '/offers' && pathname?.startsWith('/offers')) ||
+                (item.href === '/tasks' && pathname?.startsWith('/tasks'));
               return (
                 <Link
                   key={item.href}

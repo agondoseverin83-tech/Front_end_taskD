@@ -20,7 +20,7 @@ const tomorrow = () => {
 export default function TaskWizardPage() {
   const router = useRouter();
   const params = useParams();
-  const offerId = String(params.id ?? params.offerId ?? '');
+  const offerId = String(params?.id ?? params?.offerId ?? '');
 
   const [step, setStep] = useState<Step>(1);
   const [error, setError] = useState('');
