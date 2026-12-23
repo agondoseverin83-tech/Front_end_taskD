@@ -8,7 +8,7 @@ import { Footer } from '@/components/Footer';
 import { SuccessModal } from '@/components/SuccessModal';
 import { listSkills, type Skill } from '@/lib/tasks';
 import { createTask, LEVEL_OPTIONS, type RequiredLevel } from '@/lib/offers';
-
+import Image from 'next/image';
 type Step = 1 | 2 | 3 | 4;
 
 const tomorrow = () => {
@@ -194,9 +194,11 @@ export default function TaskWizardPage() {
         {step === 1 && (
           <div className="bg-white rounded-2xl shadow-xs border border-slate-100 p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
             <div className="rounded-xl overflow-hidden bg-[#0091EA]">
-              <img
+              <Image
                 src="/images/step1-colleagues.jpg"
                 alt="Collaborateurs TaskD"
+                width={1200}
+                height={384}
                 className="w-full h-96 object-cover"
               />
             </div>
@@ -288,9 +290,11 @@ export default function TaskWizardPage() {
         {step === 3 && (
           <div className="bg-white rounded-2xl shadow-xs border border-slate-100 p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
             <div className="rounded-xl overflow-hidden bg-[#0091EA]">
-              <img
+              <Image
                 src="/images/step3-woman.jpg"
                 alt="Compétences recherchées"
+                width={600}
+                height={384}
                 className="w-full h-96 object-cover"
               />
             </div>
