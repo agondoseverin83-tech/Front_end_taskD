@@ -5,8 +5,8 @@ const nextConfig: NextConfig = {
   images: { unoptimized: true },
   async rewrites() {
     return [
-      { source: "/api/identity/:path*", destination: "http://localhost:3012/api/v1/:path*" },
-      { source: "/api/offer/:path*", destination: "http://localhost:3013/api/v1/:path*" },
+      { source: "/api/identity/:path*", destination: "http://localhost:3025/api/v1/:path*" },
+      { source: "/api/offer/:path*", destination: "http://localhost:3025/api/v1/:path*" },
     ];
   },
 };
